@@ -220,6 +220,19 @@ int main(int argc, char **argv)
     CHECK(vw.silent, "the long fade-out ends in silence");
     listen_clicks = 0;
 
+    printf("very quiet sound on a 16-bit sound card (a long fade's last seconds)\n");
+    double grit[2]; unsigned seed = 5;
+    for (int d = 0; d < 2; d++) {
+        for (int i = 0; i < SR * 4; i++) L[i] = (float)(pow(10, -80 / 20.) * sin(2 * M_PI * fmod(528.0 * i / SR, 1)));
+        if (d) snd_dither(L, SR * 4, &seed);
+        for (int i = 0; i < SR * 4; i++) L[i] = (float)lrintf(L[i] * 32768) / 32768;
+        grit[d] = 0; double own4 = strength(L, SR * 4, 528, NULL);
+        for (int h = 3; h < 16; h += 2) { double g = strength(L, SR * 4, 528 * h, NULL) / own4; if (g > grit[d]) grit[d] = g; }
+    }
+    CHECK(db(grit[1]) < -30 && db(grit[1]) < db(grit[0]) - 15, "false overtones: %.0f dB before, %.0f dB now", db(grit[0]), db(grit[1]));
+    memset(L, 0, SR * sizeof(float)); snd_dither(L, SR, &seed); double z = 0; for (int i = 0; i < SR; i++) z += fabs(L[i]);
+    CHECK(z == 0, "silence stays perfectly silent");
+
     printf("the long run: %.1f simulated hours, everything wandering\n", hours);
     fresh(); for (int i = 2; i < 6; i++) snd_tone(i, eq(i));
     snd_volume(1); snd_room(.5f); snd_play(1, 1); top_l = top_r = 0;

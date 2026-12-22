@@ -385,6 +385,17 @@ void snd_render(float *l, float *r, int frames)
 #endif
 }
 
+void snd_dither(float *x, int n, unsigned *seed)
+{
+    unsigned r = *seed;
+    for (int i = 0; i < n; i++) {
+        r = r * 1664525u + 1013904223u; float a = (float)(r >> 16);
+        r = r * 1664525u + 1013904223u; float b = (float)(r >> 16);
+        if (x[i] != 0.f) x[i] += (a - b) * (1.f / 65536.f / 32768.f);
+    }
+    *seed = r;
+}
+
 void snd_view(SndView *v)
 {
     for (int i = 0; i < TONES; i++) v->glow[i] = getf(&v_glow[i]);

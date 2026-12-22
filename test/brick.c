@@ -166,7 +166,7 @@ static void shot(const char *name)
     fclose(f);
 }
 static UiPeek peek(void) { UiPeek p; ui_peek(&p); return p; }
-static void quit(void) { if (ui_light() == LIGHT_OFF) tap(B_MENU); button(B_MENU, 1); wait_s(3); fails++; printf("  FAIL still running after holding MENU\n"); exit(1); }
+static void quit(void) { if (ui_light() == LIGHT_OFF) tap(B_SELECT); button(B_MENU, 1); wait_s(3); fails++; printf("  FAIL still running after holding MENU\n"); exit(1); }
 static void to_pane(int want)      /* the shortest way round is found by trying the four directions */
 {
     for (int n = 0; n < 12 && peek().sel != want; n++) {
@@ -213,6 +213,9 @@ static void script_first(void)
     int kinds = 0, last = 0; for (int i = 0; i < 12; i++) { tap(B_X); int n = __builtin_popcount((unsigned)peek().on); if (n < 2 || n > 4) kinds = -99; if (peek().on != last) kinds++; last = peek().on; if (i == 11) { wait_s(1); shot("8-surprise"); } wait_s(1); }
     CHECK(kinds >= 9, "X: a surprise of 2 to 4 tones each time");
 
+    { UiPeek a = peek(); tap(B_X); tap(B_X); tap(B_Y); hold(B_X, .9); hold(B_X, .9); hold(B_X, .9); UiPeek b = peek();
+      CHECK(a.on == b.on && a.sel == b.sel && a.level == b.level && a.octave == b.octave && a.beat2 == b.beat2, "holding X goes back, one blend at a time"); }
+
     printf("the panel\n");
     tap(B_Y); tap(B_START); CHECK(peek().screen == 1, "START opens it");
     to_row(1); hold(B_LEFT, 3); CHECK(peek().beat2 == 0, "beat off"); for (int i = 0; i < 8; i++) tap(B_RIGHT);
@@ -229,9 +232,11 @@ static void script_first(void)
     wait_s(65); CHECK(light_now() == 30, "a minute untouched: dimmed (120 to %d)", light_now());
     wait_s(62); CHECK(light_now() == 0, "two minutes: off"); CHECK(uploads > u, "it had been drawing the drift until then");
     u = uploads; long pr = presents; wait_s(30); loud(1, &l, &r); CHECK(l > .001f && uploads == u && presents == pr, "still playing, and drawing nothing at all");
-    tap(B_B); CHECK(light_now() == 120 && peek().playing, "a press only wakes it: light back to 120, still playing");
-    tap(B_SELECT); CHECK(light_now() == 0, "SELECT turns it off at once"); tap(B_A); wait_s(.3);
-    CHECK(light_now() == 120, "and any button wakes it");
+    int on0 = peek().on; tap(B_B); tap(B_A); tap(B_X); tap(B_Y); CHECK(light_now() == 120 && peek().playing && peek().on == on0, "in a pocket: other buttons only show a note, and change nothing"); shot("11-pocket");
+    wait_s(3); CHECK(light_now() == 0, "and it goes dark again by itself");
+    tap(B_SELECT); wait_s(.2); CHECK(light_now() == 120 && peek().playing, "SELECT wakes it: light back to 120, still playing");
+    tap(B_SELECT); CHECK(light_now() == 0, "SELECT turns it off at once"); tap(B_SELECT); wait_s(.3);
+    CHECK(light_now() == 120, "and on again");
 
     printf("an adapter coming and going\n");
     CHECK(strstr(dev_name, "audiocodec") != NULL, "playing through the Brick (%s)", dev_name);
@@ -244,7 +249,8 @@ static void script_first(void)
     CHECK(mid > 0 && l == 0, "slowly, to silence");
 
     printf("leaving\n");
-    tap(B_A); hold(B_L2, .05); tap(B_Y); tap(B_Y); tap(B_B); wait_s(1);
+    CHECK(light_now() == 0, "and the screen has gone off by itself"); tap(B_SELECT);
+    hold(B_L2, .05); tap(B_Y); tap(B_Y); tap(B_B); wait_s(1);
     UiPeek p = peek(); FILE *f = fopen(ROOT "/expect", "w"); if (f) { fprintf(f, "%d %d %d %d %d %d %d", p.on, p.sel, p.volume, p.beat2, p.voice, p.octave, p.move); fclose(f); }
     quit();
 }
@@ -266,12 +272,13 @@ static void script_mash(void)
     double end = now_s + 600;
     while (now_s < end) {
         int b = rand() % (B_COUNT - 1);          /* everything but MENU */
-        if (b == B_SELECT && rand() % 8) b = B_A;
+        if (b == B_SELECT && rand() % 3) b = B_A;
         down[b] = !down[b]; button(b, down[b]);
         if (rand() % 400 == 0) adapter(rand() % 2);
         wait_s(rand() % 250 ? .02 + rand() % 12 * .01 : 5 + rand() % 140);
     }
     for (int b = 0; b < B_COUNT; b++) if (down[b]) button(b, 0);
+    wait_s(4); if (ui_light() == LIGHT_OFF) tap(B_SELECT);
     wait_s(1); if (peek().screen == 2) tap(B_B);
     CHECK(1, "ten minutes of random presses");
     quit();

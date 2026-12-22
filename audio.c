@@ -50,6 +50,8 @@ static void callback(void *ud, Uint8 *stream, int len)
     float *out = (float *)stream;
     int frames = len / (int)(2 * sizeof(float)), n = frames > MAX_FRAMES ? MAX_FRAMES : frames;
     snd_render(bl, br, n);
+    static unsigned sl = 1, sd = 77;
+    snd_dither(bl, n, &sl); snd_dither(br, n, &sd);
     for (int i = 0; i < n; i++) { out[2 * i] = bl[i]; out[2 * i + 1] = br[i]; }
     if (n < frames) memset(out + 2 * n, 0, (size_t)(frames - n) * 2 * sizeof(float));
     float l = (float)((double)(SDL_GetPerformanceCounter() - t0) / (double)SDL_GetPerformanceFrequency() * cfg.rate / (frames > 0 ? frames : 1));

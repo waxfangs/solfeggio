@@ -42,7 +42,8 @@ enum { R_VOLUME, R_BEAT, R_ROOM, R_VOICE, R_OCTAVE, R_MOVE, R_TIMER, R_BLANK, R_
 
 static double t_now, last_press;
 static int light = LIGHT_ON;
-static int held[B_COUNT], swallow[B_COUNT];
+static double peek_until;            /* the screen is off, but showing how to wake it */
+static int held[B_COUNT], swallow[B_COUNT], x_down;
 static double repeat_at[B_COUNT];
 static char toast1[64], toast2[96];
 static double toast_end;
@@ -129,8 +130,32 @@ static void stop(float secs)
     dirty_all = 1;
 }
 
+/* the blends before X or Y replaced them: holding X goes back */
+#define BACKS 16
+static struct { int on[TONES], n_on, lv[TONES], beat2, room, oct, sel, preset; } back[BACKS];
+static int n_back;
+static void keep_blend(void)
+{
+    if (n_back == BACKS) memmove(back, back + 1, sizeof(back[0]) * (size_t)--n_back);
+    memcpy(back[n_back].on, S.on, sizeof(S.on)); memcpy(back[n_back].lv, S.lv, sizeof(S.lv));
+    back[n_back].n_on = S.n_on; back[n_back].beat2 = S.beat2; back[n_back].room = S.room;
+    back[n_back].oct = S.oct; back[n_back].sel = S.sel; back[n_back].preset = S.preset;
+    n_back++;
+}
+static void go_back(void)
+{
+    if (!n_back) { toast("Nothing to go back to yet", NULL); return; }
+    n_back--;
+    memcpy(S.on, back[n_back].on, sizeof(S.on)); memcpy(S.lv, back[n_back].lv, sizeof(S.lv));
+    S.n_on = back[n_back].n_on; S.beat2 = back[n_back].beat2; S.room = back[n_back].room;
+    S.oct = back[n_back].oct; S.sel = back[n_back].sel; S.preset = back[n_back].preset;
+    start(); changed();
+    toast("Back to the one before", NULL);
+}
+
 static void surprise(void)
 {
+    keep_blend();
     int order[TONES], n = 2 + pick(3);
     for (int i = 0; i < TONES; i++) order[i] = i;
     for (int i = TONES - 1; i > 0; i--) { int k = pick(i + 1), t = order[i]; order[i] = order[k]; order[k] = t; }
@@ -154,6 +179,7 @@ static void surprise(void)
 
 static void next_preset(void)
 {
+    keep_blend();
     S.preset = (S.preset + 1) % PRESETS;
     S.n_on = 0;
     for (int i = 0; i < PRESET[S.preset].n; i++) light_tone(PRESET[S.preset].t[i]);
@@ -179,7 +205,7 @@ void ui_pane_step(int *sel, int b)
     *sel = to;
 }
 
-static void ear(int step)
+static void ear(int step)            /* -1 leaves */
 {
     static const int PART[] = { EAR_QUIET, EAR_LEFT, EAR_RIGHT, EAR_BEAT };
     if (step > 3) step = -1;
@@ -237,7 +263,6 @@ static void act(int b, int again)    /* again: a held button repeating */
     switch (b) {
     case B_START: screen = screen == PANEL ? WINDOW : PANEL; toast_end = 0; dirty_all = 1; break;
     case B_B: if (playing) stop(1.2f); else start(); break;
-    case B_X: surprise(); break;
     case B_Y: next_preset(); break;
     case B_A:
         if (screen == PANEL) { if (row == R_EAR) ear(0); break; }
@@ -254,18 +279,30 @@ void ui_press(int b, double now)
 {
     if (b < 0 || b >= B_COUNT) return;
     t_now = now; last_press = now; held[b] = 1;
-    if (light == LIGHT_OFF) {            /* the first press only wakes the screen */
-        light = LIGHT_ON; swallow[b] = 1; dirty_all = 1;
+    if (light == LIGHT_OFF || peek_until > 0) {
+        /* Screen off is also a pocket lock: only SELECT wakes it. Anything else just says so. */
+        swallow[b] = 1;
+        if (b == B_SELECT) { light = LIGHT_ON; peek_until = 0; toast_end = 0; }
+        else if (peek_until <= 0) { light = LIGHT_ON; toast("Press SELECT to wake", "Buttons are locked while it's off."); peek_until = now + 2.5; }
+        dirty_all = 1;
         return;
     }
     if (light == LIGHT_DIM) { light = LIGHT_ON; dirty_all = 1; }
     swallow[b] = 0;
-    repeat_at[b] = now + (b == B_MENU ? 1.0 : .4);
+    repeat_at[b] = now + (b == B_MENU ? 1.0 : b == B_X ? .6 : .4);
     if (b == B_SELECT) { light = LIGHT_OFF; return; }
+    if (b == B_X) { x_down = screen != EAR; return; }      /* a tap or a hold? decided in release and tick */
     if (b == B_MENU) { toast("Keep holding to quit", NULL); return; }
     act(b, 0);
 }
-void ui_release(int b, double now) { t_now = now; if (b >= 0 && b < B_COUNT) held[b] = swallow[b] = 0; }
+void ui_release(int b, double now)
+{
+    t_now = now;
+    if (b < 0 || b >= B_COUNT) return;
+    if (b == B_X && x_down && screen != EAR && light != LIGHT_OFF) surprise();
+    if (b == B_X) x_down = 0;
+    held[b] = swallow[b] = 0;
+}
 
 int ui_light(void) { return light; }
 void ui_redraw(void) { dirty_all = 1; }
@@ -276,13 +313,16 @@ int ui_tick(double now)
     for (int b = 0; b < B_COUNT; b++) {
         if (!held[b] || swallow[b]) continue;
         if (b == B_MENU) { if (now >= repeat_at[b]) return 1; continue; }
+        if (b == B_X && x_down && screen != EAR && now >= repeat_at[b]) { x_down = 0; go_back(); }
         if (repeats(b) && now >= repeat_at[b]) { repeat_at[b] = now + .09; last_press = now; act(b, 1); }
     }
     if (playing && now >= next_move && S.move) move_step();
     if (playing && timer_end > 0 && now >= timer_end) stop(45);
     if (save_at > 0 && now >= save_at) { save_at = 0; ui_save(); }
+    if (peek_until > 0 && now >= peek_until) { peek_until = 0; light = LIGHT_OFF; }
+    if (screen == EAR && now - last_press > 300) ear(-1);  /* left on its test tone: go back to the window */
     int mins = BLANK[S.blank];
-    if (mins && screen != EAR && light != LIGHT_OFF) {
+    if (peek_until <= 0 && mins && screen != EAR && light != LIGHT_OFF) {
         double idle = now - last_press;
         if (idle > mins * 60) light = LIGHT_OFF;
         else if (idle > mins * 30) light = LIGHT_DIM;
@@ -295,7 +335,7 @@ int ui_tick(double now)
 static const UiEnv *E;
 static float glass[TONES], shine[TONES], shown_glass[TONES], shown_shine[TONES];
 static int settled[TONES];
-static double last_draw;
+static double last_draw, next_pane;   /* breathing panes are redrawn at most 12 times a second */
 static char status_was[200];
 
 static void note_text(char *out, size_t n, double f)
@@ -389,7 +429,7 @@ static void draw_panel(void)
         if (r == row && can_l) draw_arrow(x + PW - 232, by + RH / 2 - 1, 14, -1, C_INK);
         if (r == row && can_r) draw_arrow(x + PW - 30, by + RH / 2 - 1, 14, 1, C_INK);
     }
-    text(SMALL, SCR_W / 2, y + PH - 22, AT_CENTER, C_SOFT, 1, "START closes this.  B stops or starts.");
+    text(SMALL, SCR_W / 2, y + PH - 22, AT_CENTER, C_SOFT, 1, "START closes this.   Hold X: the blend before.");
 }
 
 static void draw_ear(void)
@@ -447,10 +487,12 @@ int ui_draw(uint32_t *fb, double now, const UiEnv *env, Box *out)
     if (strcmp(sig, status_was)) { strcpy(status_was, sig); dirty_all = 1; }
 
     if (dirty_all) out[n++] = (Box){ 0, 0, SCR_W, SCR_H };
-    else if (screen != EAR)
+    else if (screen != EAR && now >= next_pane) {
+        next_pane = now + .08;
         for (int i = 0; i < TONES; i++)
             if (fabsf(glass[i] - shown_glass[i]) > .008f || fabsf(shine[i] - shown_shine[i]) > .012f ||
                 (settled[i] && (glass[i] != shown_glass[i] || shine[i] != shown_shine[i]))) out[n++] = draw_pane_box(i);
+    }
     for (int b = 0; b < n; b++) {
         draw_start(fb, out[b]);
         if (screen == EAR) { draw_ear(); if (toast_end > 0) draw_toast(); continue; }
@@ -522,6 +564,7 @@ void ui_init(unsigned seed)
     S.vol = 35; S.room = 25; S.blank = 1; S.preset = PRESETS - 1; S.sel = 4;
     load();
     screen = WINDOW; row = 0; playing = 0; timer = 0; timer_end = 0; light = LIGHT_ON; dirty_all = 1; last_press = 0; toast_end = 0; save_at = 0;
+    peek_until = 0; next_pane = 0; n_back = 0; x_down = 0;
     memset(held, 0, sizeof(held));
     apply();
     if (!S.tested) ear(0);                                 /* the very first time: check the headphones */

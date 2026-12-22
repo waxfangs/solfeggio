@@ -26,6 +26,10 @@ void snd_ear(int part);                  /* the left/right test, instead of the 
 
 void snd_render(float *l, float *r, int frames);
 
+/* A whisper of noise, 96 dB down, on whatever isn't silence. Sound cards round to 16 bits, and a
+ * pure tone fading out turns gritty without it. */
+void snd_dither(float *x, int frames, unsigned *seed);
+
 typedef struct {
     float glow[TONES];                   /* Movement's multiplier right now, 0..1 */
     int silent;                          /* faded all the way out */

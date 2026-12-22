@@ -24,13 +24,13 @@ BUTTONS
 D-pad         move around the panes
 A             light a tone, or put it out
 B             stop or start everything
-X             surprise me
+X             surprise me.  Hold X: back to the blend before (up to 16 back)
 Y             next preset: Low trio, Middle trio, High trio, Original six,
               528 alone, Rub (396 + 417)
 L1 / R1       level of the selected tone (hold to keep going)
 L2 / R2       volume
 START         the panel: everything else
-SELECT        screen off, sound carries on
+SELECT        screen off, sound carries on.  SELECT again: screen on
 MENU          hold to quit
 
 THE PANEL (Up / Down choose, Left / Right change)
@@ -42,7 +42,8 @@ Octave            as written, 1 down, 2 down (exactly half, exactly a quarter)
 Movement          Still, Drift (levels breathe), Chance (tones come and go)
 Fade out after    never, 10, 20 or 45 minutes, then a 45-second fade
 Screen off after  1, 2, 5 minutes or never. It dims halfway there
-Any button wakes the screen, and that first press does nothing else.
+While the screen is off the buttons are locked, so a pocket or bag can't change the
+sound. Only SELECT wakes it.
 
 GOOD TO KNOW
 - For long listening use SELECT or let the screen go off by itself. The power
