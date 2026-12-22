@@ -16,7 +16,7 @@
 #include "light.h"
 #include "log.h"
 
-#define VERSION "1.0.0"
+#define VERSION "1.0.1"
 
 static volatile int running = 1;
 static void on_signal(int s) { (void)s; running = 0; }

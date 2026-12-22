@@ -29,7 +29,10 @@ jobs:
         run: sh trimui/build-docker.sh
       - name: Check what it needs from the system
         run: |
-          echo "newest glibc symbol: $(objdump -T dist/Apps/SOLFEGGIO/solfeggio 2>/dev/null | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)"
+          V=$(objdump -T dist/Apps/SOLFEGGIO/solfeggio 2>/dev/null | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+          echo "newest glibc symbol: $V"
+          # no newer than DWELL and FERRIC need, so it starts wherever they do
+          [ "$(printf '%s\nGLIBC_2.27\n' "$V" | sort -V | tail -1)" = GLIBC_2.27 ]
           readelf -d dist/Apps/SOLFEGGIO/solfeggio | grep NEEDED
           readelf -h dist/Apps/SOLFEGGIO/solfeggio | grep Machine
       - name: Pack it

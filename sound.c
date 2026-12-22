@@ -204,7 +204,7 @@ void snd_init(int rate)
     }
     memcpy(amp, voice_amp[0], sizeof(amp));
     for (int e = 0; e < 2; e++)
-        for (int k = 0; k < LINES; k++) room[e].keep[k] = (float)pow(10.0, -3.0 * LEN[e][k] / (ROOM_SECS * sr));
+        for (int k = 0; k < LINES; k++) room[e].keep[k] = powf(10.f, (float)(-3.0 * LEN[e][k] / (ROOM_SECS * sr)));
     room_clear();
     for (int i = 0; i < TONES; i++) { phase[i] = 0; loud[i] = 0; breathe[i] = 1; PUT(tg.loud[i], 0.f); PUT(tg.breathe[i], 1.f); }
     oct_now = 1; beat_now = beat_phase = 0; dry = 1; wet = 0; volume = 0; env = 0; duck = 1; ear_l = ear_r = 0; ear_env = 1;
@@ -247,7 +247,7 @@ static void block(float *restrict L, float *restrict R, int n)
         wet = ease(wet, room_to / 1.7f, .3f, n);
 
         /* the octave and the beat glide; the phase never jumps */
-        double oct0 = oct_now, beat0 = beat_now, k = 1.0 - exp(-n / (0.08 * sr));
+        double oct0 = oct_now, beat0 = beat_now, k = 1.0 - (double)expf((float)(-n / (0.08 * sr)));
         oct_now += (oct_to - oct_now) * k;
         if (fabs(oct_to - oct_now) < 1e-9) oct_now = oct_to;
         beat_now += (beat_to - beat_now) * k;
@@ -255,7 +255,7 @@ static void block(float *restrict L, float *restrict R, int n)
         double bp0 = beat_phase, bdp = beat0 / sr, bddp = (beat_now - beat0) / sr / n;
         if (beat_now == 0 && beat0 == 0 && beat_phase != 0) {
             /* beat switched off: bring the two ears gently back in step */
-            double off = beat_phase > 0.5 ? beat_phase - 1.0 : beat_phase, to = off * exp(-n / (0.6 * sr));
+            double off = beat_phase > 0.5 ? beat_phase - 1.0 : beat_phase, to = off * (double)expf((float)(-n / (0.6 * sr)));
             if (fabs(to) < 1e-7) to = 0;
             bp0 = off < 0 ? off + 1.0 : off;
             bdp = (to - off) / n; bddp = 0;

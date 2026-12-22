@@ -301,7 +301,7 @@ static char status_was[200];
 static void note_text(char *out, size_t n, double f)
 {
     static const char *N[] = { "C", "C" SHARP, "D", "D" SHARP, "E", "F", "F" SHARP, "G", "G" SHARP, "A", "A" SHARP, "B" };
-    double m = 69 + 12 * log2(f / 440); int k = (int)lround(m), c = (int)lround((m - k) * 100);
+    double m = 69 + 12 * (double)log2f((float)(f / 440)); int k = (int)lround(m), c = (int)lround((m - k) * 100);
     snprintf(out, n, "%s%d  %s%d cents", N[k % 12], k / 12 - 1, c < 0 ? MINUS : "+", abs(c));
 }
 
