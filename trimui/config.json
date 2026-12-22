@@ -1,0 +1,6 @@
+{
+    "label": "Solfeggio Window",
+    "icon": "icon.png",
+    "launch": "launch.sh",
+    "description": "A stained-glass window of nine exact tones, to blend and listen to on headphones"
+}
